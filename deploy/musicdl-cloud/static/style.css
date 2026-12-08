@@ -259,6 +259,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pink); outl
 .main { min-width: 0; padding: 34px clamp(24px, 4vw, 64px) 92px; }
 .main-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
 .main-header h1 { margin: 9px 0 0; font-size: clamp(27px, 3vw, 40px); letter-spacing: -1.5px; }
+.header-tools { display: flex; align-items: center; gap: 10px; }
 .status-badge { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; }
 .status-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
 .search-bar {
@@ -480,6 +481,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pink); outl
   .main-header { align-items: flex-start; }
   .main-header h1 { font-size: 27px; }
   .status-badge { display: none; }
+  .header-tools { align-self: flex-start; }
   .search-bar { height: 54px; margin-top: 22px; }
   .shortcut { display: none; }
   .search-bar button { padding: 0 15px; }

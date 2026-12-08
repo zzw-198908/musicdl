@@ -9,4 +9,9 @@ if (window.location.protocol === 'file:') {
     openDownloads: () => ipcRenderer.invoke('config:open-downloads'),
     chooseDownloadDir: () => ipcRenderer.invoke('downloads:choose'),
   });
+} else {
+  contextBridge.exposeInMainWorld('musicdlDesktop', {
+    openDownloads: () => ipcRenderer.invoke('config:open-downloads'),
+    chooseDownloadDir: () => ipcRenderer.invoke('downloads:choose'),
+  });
 }

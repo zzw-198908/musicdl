@@ -504,6 +504,18 @@
     state.sources = (state.cfg.sources || []).slice();
     renderSources();
   });
+  $('#storageBtn').addEventListener('click', async () => {
+    if (window.musicdlDesktop && window.musicdlDesktop.chooseDownloadDir) {
+      const selected = await window.musicdlDesktop.chooseDownloadDir();
+      if (selected) toast(`下载目录：${selected}`);
+      return;
+    }
+    if (window.MusicDLNative && window.MusicDLNative.openDownloadSettings) {
+      window.MusicDLNative.openDownloadSettings();
+      return;
+    }
+    toast('请在 Windows 或 Android 客户端中修改下载目录');
+  });
   document.querySelectorAll('.quick-searches button').forEach((button) => {
     button.onclick = () => { $('#keyword').value = button.dataset.query; search(); };
   });

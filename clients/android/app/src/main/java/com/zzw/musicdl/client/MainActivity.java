@@ -18,6 +18,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -327,6 +328,13 @@ public class MainActivity extends Activity {
                 Toast.makeText(MainActivity.this, "已加入下载队列", Toast.LENGTH_SHORT).show();
             }
         });
+
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void openDownloadSettings() {
+                runOnUiThread(() -> showSetup(serverUrl.split("\\?", 2)[0]));
+            }
+        }, "MusicDLNative");
 
         webView.setOnLongClickListener((v) -> {
             Toast.makeText(this, "打开服务器设置", Toast.LENGTH_SHORT).show();
