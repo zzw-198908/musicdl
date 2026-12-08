@@ -33,6 +33,15 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public class MainActivity extends Activity {
     private static final String PREFS = "musicdl";
     private static final String KEY_SERVER = "server_url";
@@ -49,6 +58,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ProgressBar progress;
     private SharedPreferences prefs;
+    private boolean bundledUiInjected;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -255,6 +265,11 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                bundledUiInjected = false;
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri target = request.getUrl();
                 Uri server = Uri.parse(prefs.getString(KEY_SERVER, ""));
@@ -275,6 +290,11 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this,
                             "无法连接服务器，长按页面可重新配置", Toast.LENGTH_LONG).show();
                 }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                injectBundledUi(view);
             }
         });
 
@@ -315,6 +335,44 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(serverUrl);
+    }
+
+    private void injectBundledUi(WebView view) {
+        if (bundledUiInjected) return;
+        bundledUiInjected = true;
+        try {
+            String html = readAsset("musicdl-ui/index.html");
+            String css = readAsset("musicdl-ui/style.css");
+            String js = readAsset("musicdl-ui/app.js");
+            Matcher matcher = Pattern.compile("(?is)<body[^>]*>(.*?)</body>").matcher(html);
+            String body = matcher.find() ? matcher.group(1) : "";
+            body = body.replaceAll("(?is)<script[^>]*>.*?</script>", "");
+            String script =
+                    "(function(){" +
+                    "document.querySelectorAll('link[rel=stylesheet],script[src]').forEach(function(n){n.remove();});" +
+                    "document.body.innerHTML=" + JSONObject.quote(body) + ";" +
+                    "var old=document.getElementById('musicdl-bundled-style');if(old){old.remove();}" +
+                    "var s=document.createElement('style');s.id='musicdl-bundled-style';s.textContent=" +
+                    JSONObject.quote(css) + ";document.head.appendChild(s);" +
+                    "var a=document.createElement('script');a.textContent=" + JSONObject.quote(js) +
+                    ";document.body.appendChild(a);" +
+                    "})();";
+            view.evaluateJavascript(script, null);
+        } catch (IOException ignored) {
+            bundledUiInjected = false;
+        }
+    }
+
+    private String readAsset(String name) throws IOException {
+        try (InputStream input = getAssets().open(name);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+            }
+            return output.toString(StandardCharsets.UTF_8.name());
+        }
     }
 
     @Override

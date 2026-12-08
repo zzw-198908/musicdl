@@ -26,6 +26,15 @@ HttpOnly Cookie 中，有效期 7 天。原 API Token 仅作为服务器内部�
   `musicdl-cloud-auth/auth_extension.py`
 - 双端本地喜欢列表、歌词查看、在线播放和按歌曲名展示的本地下载任务
 - APK 底部固定导航；Windows 可选择任意下载目录；Android 可自定义下载子目录
+
+### 1.2.1 双端功能
+
+- 喜欢列表保存在各自设备的本地存储中，PC 和手机互不同步；
+- 搜索结果可直接在线播放，并显示可滚动歌词面板；
+- 下载任务先由客户端记录歌曲名称，再与服务器任务状态合并展示；
+- PC 与 Android 分别保存自己的任务列表，不会因为另一端下载完成而标记为完成；
+- Windows 通过菜单“MusicDL → 选择下载目录”设置任意本地目录；
+- Android 在首次连接页或长按页面打开的设置中填写系统 `Downloads` 下的自定义子目录。
 - 服务器监听、访问令牌、健康检查、下载目录与并发限制改造：
   `fork-overlay/examples/claudeai-modern-web-music-player/app.py`
 - 手机端响应式样式补充：
@@ -88,7 +97,7 @@ bash /tmp/musicdl-cloud-ui/deploy-ui.sh
 - 首次启动配置服务器地址；
 - 默认连接 `http://139.196.167.38:8765/`；
 - 账号注册和登录在客户端页面内完成；
-- 保存访问令牌和登录 Cookie；
+- 账号注册、登录和 Cookie 会话；
 - 原生 Windows 下载目录与下载进度；
 - 菜单中修改服务器、重新加载、缩放和打开下载目录；
 - 禁止远程页面获得 Node.js 权限，并限制站外跳转。
@@ -103,15 +112,15 @@ npm run dist
 
 输出位于 `clients/windows/dist`：
 
-- `MusicDL-1.2.0-x64-Setup.exe`：NSIS 安装包；
-- `MusicDL-1.2.0-x64-Portable.exe`：便携版。
+- `MusicDL-1.2.1-x64-Setup.exe`：NSIS 安装包；
+- `MusicDL-1.2.1-x64-Portable.exe`：便携版。
 
 未配置代码签名证书时，Windows SmartScreen 可能提示“未知发布者”。
 
 本次已生成：
 
-- `outputs/MusicDL-1.2.0-x64-Setup.exe`
-- `outputs/MusicDL-1.2.0-x64-Portable.exe`
+- `outputs/MusicDL-1.2.1-x64-Setup.exe`
+- `outputs/MusicDL-1.2.1-x64-Portable.exe`
 
 ## Android 客户端
 
@@ -138,14 +147,15 @@ APK 位于：
 clients/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 `outputs/MusicDL-Android-1.2.0.apk` 已通过 zipalign 校验对应的 debug
+当前 `outputs/MusicDL-Android-1.2.1.apk` 已通过 APK 签名校验，底部导航固定到
+系统安全区域上方，
 签名，可直接侧载。上架应用商店前应配置正式 release 签名。
 
 ## 构建产物校验
 
-- Android：`96D707FAFF2791F7643E6741F74791D51F5A0ADEDC72853BE4EA377DC192041E`
-- Windows 安装版：`CC831804EE82E577DB8754E625FF96A66578551270454E3FDB3047BA84B02CD5`
-- Windows 便携版：`DBB6E9C4BC5AF32FD5A2400CDF29399F1050A847DA9275909307B1FECBEAB1A0`
+- Android：`B803D0047A4118B569A75E52C7CF4DBC88AF53198909BBB2A5A21AE7AF2A22AE`
+- Windows 安装版：`BB4A62DE0F8962405B1785D9B5F016F3F6FBEEC24CBE5905A17F4DA1E343EB8A`
+- Windows 便携版：`EF9F2DC7E6D287118AE4525D75F58C41DA36DE9B854D372B41C0D3A61C40D7D8`
 
 ## GitHub 自动构建
 

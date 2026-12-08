@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09090c">
+  <title>MusicDL · 私人音乐空间</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261208-5">
+</head>
+<body>
+  <div class="noise"></div>
+
+  <section id="authView" class="auth-view">
+    <div class="auth-showcase">
+      <a class="brand brand-light" href="/">
+        <span class="brand-icon">M</span>
+        <span><strong>MusicDL</strong><small>YOUR PRIVATE MUSIC SPACE</small></span>
+      </a>
+      <div class="showcase-copy">
+        <p class="eyebrow">LISTEN WITHOUT LIMITS</p>
+        <h1>音乐，<br>回到纯粹。</h1>
+        <p>搜索、试听、下载与管理，在你自己的服务器里完成。</p>
+      </div>
+      <div class="record-stack" aria-hidden="true">
+        <div class="record-card r1"><span>PLAYLIST</span><strong>Night Drive</strong><i></i></div>
+        <div class="record-card r2"><span>LOSSLESS</span><strong>私人收藏</strong><i></i></div>
+        <div class="record-disc"><b>M</b></div>
+      </div>
+      <p class="showcase-foot">MUSICDL / ALIYUN / 2026</p>
+    </div>
+
+    <div class="auth-panel">
+      <div class="auth-card">
+        <div class="mobile-brand">
+          <span class="brand-icon">M</span><strong>MusicDL</strong>
+        </div>
+        <p class="eyebrow">WELCOME BACK</p>
+        <h2 id="authTitle">登录你的音乐空间</h2>
+        <p id="authSubtitle" class="auth-subtitle">账号仅用于保护你的私人服务。</p>
+
+        <div class="auth-tabs" role="tablist">
+          <button id="loginTab" class="auth-tab active" type="button">登录</button>
+          <button id="registerTab" class="auth-tab" type="button">注册账号</button>
+        </div>
+
+        <form id="authForm" autocomplete="on">
+          <label class="input-group">
+            <span>账号</span>
+            <input id="username" name="username" type="text" minlength="3" maxlength="32"
+                   autocomplete="username" placeholder="3-32 位中文、字母或数字" required>
+          </label>
+          <label class="input-group">
+            <span>密码</span>
+            <input id="password" name="password" type="password" minlength="6"
+                   autocomplete="current-password" placeholder="至少 6 位" required>
+          </label>
+          <label id="confirmField" class="input-group" hidden>
+            <span>确认密码</span>
+            <input id="confirmPassword" type="password" minlength="6"
+                   autocomplete="new-password" placeholder="再次输入密码">
+          </label>
+          <p id="authError" class="form-error" role="alert"></p>
+          <button id="authSubmit" class="solid-button" type="submit">进入音乐空间</button>
+        </form>
+
+        <p class="auth-note">首次使用请先注册。登录状态会在当前设备保留 7 天。</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="appView" class="app-view" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-icon">M</span>
+        <span><strong>MusicDL</strong><small>PRIVATE MUSIC SPACE</small></span>
+      </a>
+
+      <nav class="main-nav">
+        <button class="nav-link active" type="button" data-scroll="discover">
+          <span>⌂</span>发现音乐
+        </button>
+        <button class="nav-link" type="button" data-scroll="favorites">
+          <span>♥</span>我的喜欢<em id="favoriteCount">0</em>
+        </button>
+        <button class="nav-link" type="button" data-scroll="downloads">
+          <span>↓</span>下载任务<em id="taskCount">0</em>
+        </button>
+        <button class="nav-link" type="button" data-scroll="library">
+          <span>♫</span>音乐文件<em id="fileCount">0</em>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="section-label"><span>音乐源</span><button id="selectAllSources" type="button">全部</button></div>
+        <div id="sourceList" class="source-list"></div>
+      </div>
+
+      <div class="user-card">
+        <div class="avatar" id="userAvatar">M</div>
+        <div class="user-copy"><strong id="userName">用户</strong><span>私人账号</span></div>
+        <button id="logoutBtn" class="logout-button" type="button" title="退出登录">↪</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="main-header">
+        <div>
+          <p class="eyebrow">GOOD EVENING</p>
+          <h1 id="welcomeTitle">今晚想听点什么？</h1>
+        </div>
+        <div class="status-badge"><i></i><span>服务已连接</span></div>
+      </header>
+
+      <form id="searchForm" class="search-bar">
+        <span class="search-icon">⌕</span>
+        <input id="keyword" type="search" autocomplete="off" placeholder="搜索歌曲、歌手或专辑">
+        <span class="shortcut">Enter</span>
+        <button id="searchBtn" type="submit">搜索</button>
+      </form>
+
+      <div class="quick-searches">
+        <span>热门搜索</span>
+        <button type="button" data-query="周杰伦">周杰伦</button>
+        <button type="button" data-query="陈奕迅">陈奕迅</button>
+        <button type="button" data-query="林俊杰">林俊杰</button>
+        <button type="button" data-query="孙燕姿">孙燕姿</button>
+      </div>
+
+      <section id="discover" class="content-section">
+        <div class="section-head">
+          <div><p class="eyebrow">SEARCH RESULTS</p><h2>搜索结果</h2></div>
+          <div class="section-actions">
+            <span id="resultMeta">没有搜索结果</span>
+            <button id="clearResults" class="ghost-button" type="button">清空</button>
+            <button id="downloadBtn" class="solid-button small" type="button" disabled>下载选中</button>
+          </div>
+        </div>
+        <div id="results" class="results">
+          <div class="empty-state">
+            <span>⌕</span><h3>开始搜索音乐</h3><p>支持多个音乐源，勾选后可以批量下载。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="favorites" class="content-section favorites-section" hidden>
+        <div class="section-head">
+          <div><p class="eyebrow">FAVORITES</p><h2>我的喜欢</h2></div>
+          <span id="favoriteMeta" class="section-caption">仅保存在当前设备</span>
+        </div>
+        <div id="favoriteList" class="favorite-grid"></div>
+      </section>
+
+      <div class="lower-grid">
+        <section id="downloads" class="content-section">
+          <div class="section-head compact">
+            <div><p class="eyebrow">TASKS</p><h2>下载任务</h2></div>
+            <button id="refreshTasks" class="icon-button" type="button">↻</button>
+          </div>
+          <div id="tasks" class="task-list"><p class="muted">暂无任务</p></div>
+        </section>
+
+        <section id="library" class="content-section">
+          <div class="section-head compact">
+            <div><p class="eyebrow">LIBRARY</p><h2>音乐文件</h2></div>
+            <button id="refreshFiles" class="icon-button" type="button">↻</button>
+          </div>
+          <div id="files" class="file-list"><p class="muted">暂无文件</p></div>
+        </section>
+      </div>
+    </main>
+
+    <aside id="playerBar" class="player" hidden>
+      <span class="player-art">M</span>
+      <div class="player-meta"><strong id="playerTitle">未播放</strong><span id="playerArtist"></span></div>
+      <audio id="audio" controls preload="metadata"></audio>
+      <button id="closePlayer" class="icon-button" type="button">×</button>
+    </aside>
+  </div>
+
+  <div id="lyricsBackdrop" class="lyrics-backdrop" hidden></div>
+  <aside id="lyricsPanel" class="lyrics-panel" hidden aria-label="歌词">
+    <div class="lyrics-head">
+      <div><p class="eyebrow">LYRICS</p><h2 id="lyricsTitle">歌词</h2><span id="lyricsArtist"></span></div>
+      <button id="closeLyrics" class="icon-button" type="button">×</button>
+    </div>
+    <div id="lyricsBody" class="lyrics-body"></div>
+  </aside>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/app.js?v=20261208-5"></script>
+</body>
+</html>

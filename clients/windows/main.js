@@ -10,6 +10,37 @@ let mainWindow = null;
 let connectedOrigin = null;
 let downloadDir = DEFAULT_DOWNLOAD_DIR;
 
+async function injectBundledUi() {
+  if (!mainWindow || !connectedOrigin) return;
+  let current;
+  try { current = new URL(mainWindow.webContents.getURL()); } catch { return; }
+  if (current.origin !== connectedOrigin) return;
+
+  const uiDir = path.join(__dirname, 'ui');
+  const indexHtml = fs.readFileSync(path.join(uiDir, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(uiDir, 'style.css'), 'utf8');
+  const appJs = fs.readFileSync(path.join(uiDir, 'app.js'), 'utf8');
+  const bodyMatch = indexHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  const body = (bodyMatch ? bodyMatch[1] : '').replace(/<script[\s\S]*?<\/script>/gi, '');
+  const payload = JSON.stringify({ body, css, js: appJs });
+  await mainWindow.webContents.executeJavaScript(`
+    (() => {
+      const payload = ${payload};
+      document.querySelectorAll('link[rel="stylesheet"], script[src]').forEach((node) => node.remove());
+      document.body.innerHTML = payload.body;
+      const previous = document.getElementById('musicdl-bundled-style');
+      if (previous) previous.remove();
+      const style = document.createElement('style');
+      style.id = 'musicdl-bundled-style';
+      style.textContent = payload.css;
+      document.head.appendChild(style);
+      const script = document.createElement('script');
+      script.textContent = payload.js;
+      document.body.appendChild(script);
+    })();
+  `);
+}
+
 function configPath() {
   return path.join(app.getPath('userData'), 'config.json');
 }
@@ -106,6 +137,10 @@ function createWindow() {
     if (target.protocol === 'http:' || target.protocol === 'https:') {
       shell.openExternal(targetUrl);
     }
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    injectBundledUi().catch(() => {});
   });
 
   mainWindow.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => {

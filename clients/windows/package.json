@@ -1,6 +1,6 @@
 {
   "name": "musicdl-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "MusicDL Windows desktop client",
   "main": "main.js",
   "author": "zzw-198908",
@@ -27,7 +27,8 @@
       "config.js",
       "config.css",
       "icon.ico",
-      "package.json"
+      "package.json",
+      "ui/**/*"
     ],
     "win": {
       "icon": "icon.ico",

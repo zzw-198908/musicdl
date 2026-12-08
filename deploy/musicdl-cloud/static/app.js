@@ -20,6 +20,10 @@
     try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
   }
 
+  function profileKey(name) {
+    return `musicdl.${state.user ? state.user.id : 'guest'}.${name}`;
+  }
+
   function favoriteKey(track) {
     return [track.source || '', track.title || '', track.artist || ''].join('|');
   }
@@ -38,7 +42,7 @@
   }
 
   function saveFavorites() {
-    localStorage.setItem('musicdl.favorites', JSON.stringify(state.favorites));
+    localStorage.setItem(profileKey('favorites'), JSON.stringify(state.favorites));
     $('#favoriteCount').textContent = state.favorites.length;
     renderFavorites();
   }
@@ -383,7 +387,7 @@
           ? `${names.slice(0, 2).join(' / ')} 等 ${names.length} 首`
           : names.join(' / ');
         state.taskTitles[result.task_id] = label || '未命名歌曲';
-        localStorage.setItem('musicdl.taskTitles', JSON.stringify(state.taskTitles));
+        localStorage.setItem(profileKey('taskTitles'), JSON.stringify(state.taskTitles));
       }
       toast('已加入下载任务');
       await loadTasks();
@@ -445,8 +449,8 @@
   async function initializeApp() {
     const cfg = await request('/api/config');
     state.cfg = cfg;
-    state.favorites = readStorage('musicdl.favorites', []);
-    state.taskTitles = readStorage('musicdl.taskTitles', {});
+    state.favorites = readStorage(profileKey('favorites'), []);
+    state.taskTitles = readStorage(profileKey('taskTitles'), {});
     if (!state.sources.length) state.sources = (cfg.sources || []).slice(0, DEFAULT_SOURCE_COUNT);
     renderSources();
     renderFavorites();
