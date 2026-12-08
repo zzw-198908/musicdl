@@ -1,0 +1,24 @@
+name: musicdl
+
+services:
+  musicdl:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: zzw-198908/musicdl-web:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "5000"
+      HOST: "0.0.0.0"
+      MUSICDL_DOWNLOAD_DIR: "/data/downloads"
+    ports:
+      - "${MUSICDL_BIND_ADDR:-0.0.0.0}:${MUSICDL_PORT:-8088}:5000"
+    volumes:
+      - ./data:/data
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s

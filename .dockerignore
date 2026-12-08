@@ -1,0 +1,13 @@
+.git
+.github
+.vscode
+examples/*
+!examples/claudeai-modern-web-music-player/
+!examples/claudeai-modern-web-music-player/**
+docs
+clients
+outputs
+work
+**/__pycache__
+**/*.pyc
+**/*.part

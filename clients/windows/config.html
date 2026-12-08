@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <title>MusicDL - 连接服务器</title>
+  <link rel="stylesheet" href="config.css">
+</head>
+<body>
+  <main class="card">
+    <div class="mark">♪</div>
+    <p class="eyebrow">MUSICDL DESKTOP</p>
+    <h1>连接你的音乐服务</h1>
+    <p class="intro">客户端默认连接你的阿里云 MusicDL 服务。进入页面后可使用账号和密码注册或登录。</p>
+    <form id="connectForm">
+      <label for="serverUrl">服务器地址</label>
+      <input id="serverUrl" name="serverUrl" type="text" inputmode="url" spellcheck="false"
+             placeholder="http://139.196.167.38:8765/">
+      <p id="error" class="error" role="alert"></p>
+      <div class="actions">
+        <button id="connectBtn" class="primary" type="submit">连接</button>
+        <button id="downloadsBtn" class="secondary" type="button">下载目录</button>
+      </div>
+    </form>
+    <p class="tip">之后可通过菜单“MusicDL → 服务器设置”修改地址。</p>
+  </main>
+  <script src="config.js"></script>
+</body>
+</html>

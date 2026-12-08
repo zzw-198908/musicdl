@@ -17,10 +17,12 @@ import re
 import time
 import uuid
 import json
+import hmac
 import queue
 import threading
 import requests
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from musicdl import musicdl
 
@@ -30,8 +32,14 @@ from musicdl import musicdl
 # ---------------------------------------------------------------------------
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(HERE, 'static')
-DOWNLOAD_DIR = os.path.join(HERE, 'downloads')
+DOWNLOAD_DIR = os.environ.get('MUSICDL_DOWNLOAD_DIR', os.path.join(HERE, 'downloads'))
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
+
+# Deployment controls. Keep the token empty for local development; set it in
+# production so the search/download proxy cannot be used anonymously.
+ACCESS_TOKEN = (os.environ.get('MUSICDL_ACCESS_TOKEN') or '').strip()
+MAX_CONCURRENT_DOWNLOADS = max(1, int(os.environ.get('MUSICDL_MAX_DOWNLOADS', '3')))
+TRACK_TTL_SECONDS = max(300, int(os.environ.get('MUSICDL_TRACK_TTL', '7200')))
 
 # All sources we expose. Only Migu is enabled by default (per requirement);
 # the others are one toggle away in the UI.
@@ -96,12 +104,22 @@ class TrackRegistry:
                 'source': source,
                 'headers': headers,
                 'cookies': cookies,
+                'created': time.time(),
             }
+            if len(self._tracks) > 1000:
+                cutoff = time.time() - TRACK_TTL_SECONDS
+                stale = [k for k, v in self._tracks.items() if v['created'] < cutoff]
+                for key in stale[:max(0, len(self._tracks) - 800)]:
+                    self._tracks.pop(key, None)
         return token
 
     def get(self, token):
         with self._lock:
-            return self._tracks.get(token)
+            entry = self._tracks.get(token)
+            if entry and time.time() - entry['created'] > TRACK_TTL_SECONDS:
+                self._tracks.pop(token, None)
+                return None
+            return entry
 
 
 REGISTRY = TrackRegistry()
@@ -249,6 +267,7 @@ def _drain(buckets, cursors, source, seen, lock, emit):
 # ---------------------------------------------------------------------------
 DOWNLOADS = {}
 DL_LOCK = threading.Lock()
+DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_DOWNLOADS)
 
 
 def _safe_name(name):
@@ -275,32 +294,34 @@ def run_download(download_id, token):
     path = os.path.join(sub, fname)
 
     try:
-        with requests.get(url, headers=entry['headers'], cookies=entry['cookies'],
-                          stream=True, timeout=(10, 30), verify=False) as resp:
-            resp.raise_for_status()
-            total = int(float(resp.headers.get('Content-Length', 0) or 0))
-            if total <= 0:
-                total = int(getattr(song, 'file_size_bytes', 0) or 0)
-            _set_dl(download_id, status='downloading', total=total, downloaded=0,
-                    name=fname, path=path)
-            done = 0
-            last = time.time()
-            last_bytes = 0
-            tmp = path + '.part'
-            with open(tmp, 'wb') as fp:
-                for chunk in resp.iter_content(chunk_size=256 * 1024):
-                    if not chunk:
-                        continue
-                    fp.write(chunk)
-                    done += len(chunk)
-                    now = time.time()
-                    if now - last >= 0.25:
-                        speed = (done - last_bytes) / (now - last)
-                        _set_dl(download_id, downloaded=done, total=total, speed=speed)
-                        last, last_bytes = now, done
-            os.replace(tmp, path)
-            _set_dl(download_id, status='done', downloaded=done,
-                    total=total or done, speed=0, name=fname, path=path)
+        with DOWNLOAD_SEMAPHORE:
+            _set_dl(download_id, status='queued', name=fname)
+            with requests.get(url, headers=entry['headers'], cookies=entry['cookies'],
+                              stream=True, timeout=(10, 30), verify=False) as resp:
+                resp.raise_for_status()
+                total = int(float(resp.headers.get('Content-Length', 0) or 0))
+                if total <= 0:
+                    total = int(getattr(song, 'file_size_bytes', 0) or 0)
+                _set_dl(download_id, status='downloading', total=total, downloaded=0,
+                        name=fname, path=path)
+                done = 0
+                last = time.time()
+                last_bytes = 0
+                tmp = path + '.part'
+                with open(tmp, 'wb') as fp:
+                    for chunk in resp.iter_content(chunk_size=256 * 1024):
+                        if not chunk:
+                            continue
+                        fp.write(chunk)
+                        done += len(chunk)
+                        now = time.time()
+                        if now - last >= 0.25:
+                            speed = (done - last_bytes) / (now - last)
+                            _set_dl(download_id, downloaded=done, total=total, speed=speed)
+                            last, last_bytes = now, done
+                os.replace(tmp, path)
+                _set_dl(download_id, status='done', downloaded=done,
+                        total=total or done, speed=0, name=fname, path=path)
     except Exception as err:
         _set_dl(download_id, status='error', message=str(err))
 
@@ -321,17 +342,63 @@ def _get_dl(download_id):
 # Flask app + routes
 # ---------------------------------------------------------------------------
 app = Flask(__name__, static_folder=None)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 requests.packages.urllib3.disable_warnings()
 
 
 @app.route('/')
 def index():
-    return send_from_directory(STATIC_DIR, 'index.html')
+    response = send_from_directory(STATIC_DIR, 'index.html')
+    supplied = (request.args.get('token') or '').strip()
+    if ACCESS_TOKEN and supplied and hmac.compare_digest(supplied, ACCESS_TOKEN):
+        response.set_cookie(
+            'musicdl_token', ACCESS_TOKEN, max_age=31536000,
+            httponly=True, samesite='Lax', secure=request.is_secure,
+        )
+    return response
 
 
 @app.route('/static/<path:fname>')
 def static_files(fname):
     return send_from_directory(STATIC_DIR, fname)
+
+
+def _request_access_token():
+    auth = request.headers.get('Authorization', '')
+    if auth.lower().startswith('bearer '):
+        return auth[7:].strip()
+    return (
+        request.headers.get('X-Musicdl-Token')
+        or request.cookies.get('musicdl_token')
+        or request.args.get('token')
+        or ''
+    ).strip()
+
+
+@app.before_request
+def protect_api():
+    if not ACCESS_TOKEN:
+        return None
+    if not request.path.startswith('/api/') or request.path == '/api/health':
+        return None
+    supplied = _request_access_token()
+    if supplied and hmac.compare_digest(supplied, ACCESS_TOKEN):
+        return None
+    return jsonify({'error': '访问令牌无效或缺失'}), 401
+
+
+@app.route('/api/health')
+def api_health():
+    with DL_LOCK:
+        latest = list(DOWNLOADS.values())[-100:]
+    active = sum(1 for rec in latest if rec.get('status') in ('queued', 'downloading'))
+    return jsonify({
+        'status': 'ok',
+        'service': 'musicdl-web',
+        'active_downloads': active,
+        'download_limit': MAX_CONCURRENT_DOWNLOADS,
+        'token_required': bool(ACCESS_TOKEN),
+    })
 
 
 @app.route('/api/sources')
@@ -478,5 +545,6 @@ def api_file(download_id):
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
-    print(f'\n  🎵  Music player running at  http://127.0.0.1:{port}\n')
-    app.run(host='127.0.0.1', port=port, threaded=True, debug=False)
+    host = os.environ.get('HOST', '0.0.0.0')
+    print(f'\n  🎵  Music player running at  http://{host}:{port}\n')
+    app.run(host=host, port=port, threaded=True, debug=False)
