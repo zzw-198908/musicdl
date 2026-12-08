@@ -14,6 +14,7 @@
     favorites: [],
     taskTitles: {},
     taskTracks: {},
+    localTasks: [],
     currentTrack: null,
     lyricLines: [],
     lyricsTrackKey: '',
@@ -34,6 +35,10 @@
 
   function trackFromSong(source, song) {
     const url = playUrlOf(song);
+    let ext = String(song.ext || song.file_ext || '').replace(/^\./, '');
+    if (!ext) {
+      try { ext = new URL(url).pathname.split('.').pop().toLowerCase(); } catch (_) {}
+    }
     return {
       source,
       title: titleOf(song),
@@ -42,7 +47,62 @@
       duration: durationOf(song),
       lyric: song.lyric || '',
       playUrl: url,
+      ext: /^(mp3|flac|m4a|aac|wav|ogg|ape)$/.test(ext) ? ext : 'mp3',
     };
+  }
+
+  function hasNativeDownload() {
+    return Boolean(
+      (window.musicdlDesktop && window.musicdlDesktop.startDownload) ||
+      (window.MusicDLNative && window.MusicDLNative.saveUrl)
+    );
+  }
+
+  function safeFileName(track) {
+    return `${track.title} - ${track.artist}.${track.ext}`
+      .replace(/[\\/:*?"<>|]/g, '_').slice(0, 160);
+  }
+
+  function createLocalTask(tracks) {
+    const taskId = `local_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const title = tracks.length > 2
+      ? `${tracks.slice(0, 2).map((track) => track.title).join(' / ')} 等 ${tracks.length} 首`
+      : tracks.map((track) => track.title).join(' / ');
+    const task = {
+      task_id: taskId,
+      title,
+      tracks,
+      status: 'queued',
+      total: tracks.length,
+      succeeded: 0,
+      created_at: Date.now(),
+    };
+    state.localTasks.unshift(task);
+    state.taskTitles[taskId] = title;
+    state.taskTracks[taskId] = tracks;
+    persistLocalTasks();
+    return task;
+  }
+
+  function persistLocalTasks() {
+    localStorage.setItem(profileKey('localTasks'), JSON.stringify(state.localTasks.slice(0, 50)));
+    localStorage.setItem(profileKey('taskTitles'), JSON.stringify(state.taskTitles));
+    localStorage.setItem(profileKey('taskTracks'), JSON.stringify(state.taskTracks));
+  }
+
+  function updateLocalTask(taskId, trackIndex, stateName) {
+    const task = state.localTasks.find((item) => item.task_id === taskId);
+    if (!task) return;
+    if (stateName === 'done' || stateName === 'completed') {
+      task.succeeded = Math.min(task.total, Math.max(task.succeeded, trackIndex + 1));
+      task.status = task.succeeded >= task.total ? 'success' : 'downloading';
+    } else if (stateName === 'failed' || stateName === 'error') {
+      task.status = 'failed';
+    } else {
+      task.status = 'downloading';
+    }
+    persistLocalTasks();
+    renderTasks(state.localTasks);
   }
 
   function saveFavorites() {
@@ -467,6 +527,32 @@
       });
     });
     try {
+      if (hasNativeDownload()) {
+        const playableTracks = tracksToSave.filter((track) => track.playUrl);
+        if (!playableTracks.length) throw new Error('所选歌曲没有可下载地址');
+        const task = createLocalTask(playableTracks);
+        for (let index = 0; index < playableTracks.length; index++) {
+          const track = playableTracks[index];
+          if (window.musicdlDesktop && window.musicdlDesktop.startDownload) {
+            await window.musicdlDesktop.startDownload({
+              url: track.playUrl,
+              filename: safeFileName(track),
+              taskId: task.task_id,
+              trackIndex: index,
+            });
+          } else {
+            window.MusicDLNative.saveUrl(
+              track.playUrl,
+              safeFileName(track),
+              task.task_id,
+              index
+            );
+          }
+        }
+        toast(`已提交 ${playableTracks.length} 首到设备下载目录`);
+        renderTasks(state.localTasks);
+        return;
+      }
       const result = await request('/api/download', {
         method: 'POST',
         body: JSON.stringify({ search_id: state.searchId, selections: state.selected }),
@@ -489,12 +575,9 @@
     }
   }
 
-  async function loadTasks(silent = false) {
-    try {
-      const data = await request('/api/tasks');
-      const tasks = (data.tasks || []).filter((task) => state.taskTitles[task.task_id]);
-      $('#taskCount').textContent = tasks.length;
-      $('#tasks').innerHTML = tasks.length ? tasks.map((task) => {
+  function renderTasks(tasks) {
+    $('#taskCount').textContent = tasks.length;
+    $('#tasks').innerHTML = tasks.length ? tasks.map((task) => {
         const status = String(task.status || 'unknown').toLowerCase();
         const total = Number(task.total || 0);
         const done = Number(task.succeeded || 0);
@@ -504,13 +587,25 @@
             ${track.playUrl ? '▶' : '·'} ${esc(track.title)}
           </button>`).join('');
         return `<div class="task-row"><span class="task-title">${esc(state.taskTitles[task.task_id])}</span><span class="status-pill ${esc(status)}">${esc(status)}</span><span class="task-meta">${total ? `${done} / ${total} 首` : esc(task.error || '处理中')}</span><div class="task-tracks">${songButtons}</div></div>`;
-      }).join('') : '<p class="muted">暂无任务</p>';
-      document.querySelectorAll('.task-track').forEach((button) => {
-        button.onclick = () => {
-          const tracks = state.taskTracks[button.dataset.taskId] || [];
-          playTrack(tracks[Number(button.dataset.trackIndex)]);
-        };
-      });
+    }).join('') : '<p class="muted">暂无任务</p>';
+    document.querySelectorAll('.task-track').forEach((button) => {
+      button.onclick = () => {
+        const tracks = state.taskTracks[button.dataset.taskId] || [];
+        playTrack(tracks[Number(button.dataset.trackIndex)]);
+      };
+    });
+  }
+
+  async function loadTasks(silent = false) {
+    try {
+      const tasks = state.localTasks.slice();
+      if (!hasNativeDownload()) {
+        const data = await request('/api/tasks');
+        (data.tasks || []).filter((task) => state.taskTitles[task.task_id]).forEach((task) => {
+          if (!tasks.some((item) => item.task_id === task.task_id)) tasks.push(task);
+        });
+      }
+      renderTasks(tasks);
     } catch (error) {
       if (!silent) toast(error.message);
     }
@@ -542,6 +637,7 @@
     state.favorites = readStorage(profileKey('favorites'), []);
     state.taskTitles = readStorage(profileKey('taskTitles'), {});
     state.taskTracks = readStorage(profileKey('taskTracks'), {});
+    state.localTasks = readStorage(profileKey('localTasks'), []);
     if (!state.sources.length) state.sources = (cfg.sources || []).slice(0, DEFAULT_SOURCE_COUNT);
     renderSources();
     renderFavorites();
@@ -620,6 +716,20 @@
       button.classList.add('active');
       $('#' + button.dataset.scroll).scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
+  });
+
+  if (window.musicdlDesktop && window.musicdlDesktop.onDownloadEvent) {
+    window.musicdlDesktop.onDownloadEvent((event) => {
+      if (event && event.taskId) {
+        updateLocalTask(event.taskId, Number(event.trackIndex || 0), event.state);
+      }
+    });
+  }
+  window.addEventListener('musicdl-native-download', (event) => {
+    const detail = event.detail || {};
+    if (detail.taskId) {
+      updateLocalTask(detail.taskId, Number(detail.trackIndex || 0), detail.state || 'done');
+    }
   });
 
   boot();

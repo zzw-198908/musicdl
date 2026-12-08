@@ -13,5 +13,11 @@ if (window.location.protocol === 'file:') {
   contextBridge.exposeInMainWorld('musicdlDesktop', {
     openDownloads: () => ipcRenderer.invoke('config:open-downloads'),
     chooseDownloadDir: () => ipcRenderer.invoke('downloads:choose'),
+    startDownload: (payload) => ipcRenderer.invoke('downloads:start', payload),
+    onDownloadEvent: (callback) => {
+      const listener = (_event, data) => callback(data);
+      ipcRenderer.on('downloads:event', listener);
+      return () => ipcRenderer.removeListener('downloads:event', listener);
+    },
   });
 }

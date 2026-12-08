@@ -2,13 +2,17 @@ package com.zzw.musicdl.client;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Environment;
 import android.text.InputType;
 import android.view.Gravity;
@@ -40,6 +44,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,6 +66,32 @@ public class MainActivity extends Activity {
     private LinearLayout bottomNav;
     private SharedPreferences prefs;
     private boolean bundledUiInjected;
+    private final ConcurrentHashMap<Long, String> downloadTaskMap = new ConcurrentHashMap<>();
+    private final BroadcastReceiver downloadReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+            String meta = downloadTaskMap.remove(id);
+            if (meta == null || webView == null) return;
+            String downloadState = "failed";
+            DownloadManager manager =
+                    (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+            try (Cursor cursor = manager.query(
+                    new DownloadManager.Query().setFilterById(id))) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int status = cursor.getInt(cursor.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_STATUS));
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) downloadState = "completed";
+                }
+            }
+            String[] parts = meta.split("\\|", 2);
+            String js = "window.dispatchEvent(new CustomEvent('musicdl-native-download',{detail:{taskId:" +
+                    JSONObject.quote(parts[0]) + ",trackIndex:" +
+                    (parts.length > 1 ? parts[1] : "0") + ",state:" +
+                    JSONObject.quote(downloadState) + "}}));";
+            webView.evaluateJavascript(js, null);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,6 +102,12 @@ public class MainActivity extends Activity {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        IntentFilter filter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(downloadReceiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(downloadReceiver, filter);
+        }
         root = new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setFitsSystemWindows(true);
@@ -364,6 +401,31 @@ public class MainActivity extends Activity {
                     webView.setLayoutParams(params);
                 });
             }
+
+            @JavascriptInterface
+            public boolean saveUrl(String url, String filename, String taskId, int trackIndex) {
+                if (url == null || !url.matches("(?i)^https?://.*")) return false;
+                String safeName = filename == null ? "track.mp3" :
+                        filename.replaceAll("[\\\\/:*?\"<>|]", "_");
+                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null) request.addRequestHeader("Cookie", cookie);
+                request.setTitle(safeName);
+                request.setDescription("MusicDL 下载");
+                request.setNotificationVisibility(
+                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                String downloadDir = normalizeDownloadDir(
+                        prefs.getString(KEY_DOWNLOAD_DIR, DEFAULT_DOWNLOAD_DIR));
+                request.setDestinationInExternalPublicDir(
+                        Environment.DIRECTORY_DOWNLOADS, downloadDir + "/" + safeName);
+                DownloadManager manager =
+                        (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                long id = manager.enqueue(request);
+                downloadTaskMap.put(id, taskId + "|" + trackIndex);
+                runOnUiThread(() -> Toast.makeText(
+                        MainActivity.this, "已加入系统下载", Toast.LENGTH_SHORT).show());
+                return true;
+            }
         }, "MusicDLNative");
 
         webView.setOnLongClickListener((v) -> {
@@ -451,6 +513,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try { unregisterReceiver(downloadReceiver); } catch (IllegalArgumentException ignored) {}
         if (webView != null) {
             webView.destroy();
             webView = null;

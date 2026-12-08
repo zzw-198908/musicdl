@@ -9,6 +9,7 @@ const DEFAULT_SERVER_URL = 'http://139.196.167.38:8765/';
 let mainWindow = null;
 let connectedOrigin = null;
 let downloadDir = DEFAULT_DOWNLOAD_DIR;
+const pendingDownloads = [];
 
 async function injectBundledUi() {
   if (!mainWindow || !connectedOrigin) return;
@@ -148,16 +149,40 @@ function createWindow() {
   });
 
   mainWindow.webContents.session.on('will-download', (_event, item) => {
+    const meta = pendingDownloads.shift() || {};
     fs.mkdirSync(downloadDir, { recursive: true });
-    const safeName = path.basename(item.getFilename()).replace(/[<>:"/\\|?*]/g, '_');
+    const requestedName = meta.filename || item.getFilename();
+    const safeName = path.basename(requestedName).replace(/[<>:"/\\|?*]/g, '_');
     item.setSavePath(path.join(downloadDir, safeName));
+    mainWindow?.webContents.send('downloads:event', {
+      taskId: meta.taskId,
+      trackIndex: meta.trackIndex,
+      state: 'downloading',
+      filename: safeName,
+      received: 0,
+      total: item.getTotalBytes(),
+    });
     item.on('updated', (_e, state) => {
       if (state === 'progressing' && item.getTotalBytes() > 0) {
         mainWindow?.setProgressBar(item.getReceivedBytes() / item.getTotalBytes());
+        mainWindow?.webContents.send('downloads:event', {
+          taskId: meta.taskId,
+          trackIndex: meta.trackIndex,
+          state: 'downloading',
+          filename: safeName,
+          received: item.getReceivedBytes(),
+          total: item.getTotalBytes(),
+        });
       }
     });
     item.once('done', (_e, state) => {
       mainWindow?.setProgressBar(-1);
+      mainWindow?.webContents.send('downloads:event', {
+        taskId: meta.taskId,
+        trackIndex: meta.trackIndex,
+        state: state === 'completed' ? 'completed' : 'failed',
+        filename: safeName,
+      });
       if (state === 'completed') {
         mainWindow?.webContents.executeJavaScript(
           `window.dispatchEvent(new CustomEvent('musicdl-download-complete'))`
@@ -222,6 +247,20 @@ ipcMain.handle('config:open-downloads', () => {
   return shell.openPath(downloadDir);
 });
 ipcMain.handle('downloads:choose', chooseDownloadDir);
+ipcMain.handle('downloads:start', async (_event, payload) => {
+  const url = String(payload && payload.url || '');
+  const parsed = new URL(url);
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error('不支持的下载地址');
+  }
+  pendingDownloads.push({
+    taskId: String(payload.taskId || ''),
+    trackIndex: Number(payload.trackIndex || 0),
+    filename: String(payload.filename || parsed.pathname.split('/').pop() || 'track.mp3'),
+  });
+  mainWindow.webContents.session.downloadURL(parsed.toString());
+  return { ok: true };
+});
 
 app.whenReady().then(() => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {

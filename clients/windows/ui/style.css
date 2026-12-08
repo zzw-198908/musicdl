@@ -247,6 +247,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pink); outl
 .source-chip::before { content: ""; width: 6px; height: 6px; margin-right: 9px; border-radius: 50%; background: var(--dim); }
 .source-chip.on { color: var(--text); background: var(--surface-2); border-color: var(--line); }
 .source-chip.on::before { background: var(--green); box-shadow: 0 0 7px rgba(103,225,175,.7); }
+.source-hint { margin: 10px 2px 0; color: var(--dim); font-size: 9px; line-height: 1.55; }
 .user-card { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
 .avatar { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: #160e1b; font-weight: 800; }
 .user-copy { min-width: 0; flex: 1; }
