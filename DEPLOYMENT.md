@@ -24,6 +24,8 @@ HttpOnly Cookie 中，有效期 7 天。原 API Token 仅作为服务器内部�
 - 现有 `musicdl-cloud` 服务的账号版界面：`musicdl-cloud-ui-v2`
 - 账号注册、密码哈希和 HttpOnly 会话认证：
   `musicdl-cloud-auth/auth_extension.py`
+- 双端本地喜欢列表、歌词查看、在线播放和按歌曲名展示的本地下载任务
+- APK 底部固定导航；Windows 可选择任意下载目录；Android 可自定义下载子目录
 - 服务器监听、访问令牌、健康检查、下载目录与并发限制改造：
   `fork-overlay/examples/claudeai-modern-web-music-player/app.py`
 - 手机端响应式样式补充：
@@ -101,15 +103,15 @@ npm run dist
 
 输出位于 `clients/windows/dist`：
 
-- `MusicDL-1.1.0-x64-Setup.exe`：NSIS 安装包；
-- `MusicDL-1.1.0-x64-Portable.exe`：便携版。
+- `MusicDL-1.2.0-x64-Setup.exe`：NSIS 安装包；
+- `MusicDL-1.2.0-x64-Portable.exe`：便携版。
 
 未配置代码签名证书时，Windows SmartScreen 可能提示“未知发布者”。
 
 本次已生成：
 
-- `outputs/MusicDL-1.1.0-x64-Setup.exe`
-- `outputs/MusicDL-1.1.0-x64-Portable.exe`
+- `outputs/MusicDL-1.2.0-x64-Setup.exe`
+- `outputs/MusicDL-1.2.0-x64-Portable.exe`
 
 ## Android 客户端
 
@@ -136,14 +138,14 @@ APK 位于：
 clients/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 `outputs/MusicDL-Android-1.1.0.apk` 已通过 zipalign 校验对应的 debug
+当前 `outputs/MusicDL-Android-1.2.0.apk` 已通过 zipalign 校验对应的 debug
 签名，可直接侧载。上架应用商店前应配置正式 release 签名。
 
 ## 构建产物校验
 
-- Android：`50C4EA9F8C15E46D6D6D91F24C56B7654364F11281D4D77A029D169CB94BB2F3`
-- Windows 安装版：`500E99AF5827C092C80F120B6CA75AF8405340526E5DB7D21D66827EB09D182F`
-- Windows 便携版：`FB26B0BFE0BCD390A4886A208FE81B82A599CCFE2964A3F10EA17D85AC727C57`
+- Android：`96D707FAFF2791F7643E6741F74791D51F5A0ADEDC72853BE4EA377DC192041E`
+- Windows 安装版：`CC831804EE82E577DB8754E625FF96A66578551270454E3FDB3047BA84B02CD5`
+- Windows 便携版：`DBB6E9C4BC5AF32FD5A2400CDF29399F1050A847DA9275909307B1FECBEAB1A0`
 
 ## GitHub 自动构建
 

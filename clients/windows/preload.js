@@ -7,5 +7,6 @@ if (window.location.protocol === 'file:') {
     getConfig: () => ipcRenderer.invoke('config:get'),
     connect: (url) => ipcRenderer.invoke('config:connect', url),
     openDownloads: () => ipcRenderer.invoke('config:open-downloads'),
+    chooseDownloadDir: () => ipcRenderer.invoke('downloads:choose'),
   });
 }

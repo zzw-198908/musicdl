@@ -27,3 +27,12 @@ form.addEventListener('submit', async (event) => {
 document.querySelector('#downloadsBtn').addEventListener('click', () => {
   window.musicdlDesktop.openDownloads();
 });
+
+document.querySelector('#chooseDirBtn').addEventListener('click', async () => {
+  const selected = await window.musicdlDesktop.chooseDownloadDir();
+  if (selected) {
+    error.textContent = '';
+    const tip = document.querySelector('.tip');
+    tip.textContent = `下载目录：${selected}`;
+  }
+});

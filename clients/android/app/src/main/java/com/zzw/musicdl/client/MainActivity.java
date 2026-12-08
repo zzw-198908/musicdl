@@ -36,7 +36,9 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
     private static final String PREFS = "musicdl";
     private static final String KEY_SERVER = "server_url";
+    private static final String KEY_DOWNLOAD_DIR = "download_dir";
     private static final String DEFAULT_SERVER_URL = "http://139.196.167.38:8765/";
+    private static final String DEFAULT_DOWNLOAD_DIR = "MusicDL";
     private static final int BG = Color.rgb(20, 18, 30);
     private static final int PANEL = Color.rgb(30, 26, 43);
     private static final int TEXT = Color.rgb(244, 238, 248);
@@ -105,7 +107,7 @@ public class MainActivity extends Activity {
         panel.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("连接到你的 MusicDL 服务。进入页面后可使用账号和密码注册或登录。");
+        help.setText("连接到你的 MusicDL 服务。进入页面后可使用账号注册或登录；下载目录为系统 Downloads 下的自定义子文件夹。");
         help.setTextColor(MUTED);
         help.setTextSize(14);
         help.setLineSpacing(0, 1.45f);
@@ -118,6 +120,24 @@ public class MainActivity extends Activity {
         EditText urlInput = field("服务器地址", "https://music.example.com");
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         panel.addView(urlInput);
+
+        TextView downloadLabel = label("下载子目录");
+        LinearLayout.LayoutParams downloadLabelLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        downloadLabelLp.topMargin = dp(16);
+        panel.addView(downloadLabel, downloadLabelLp);
+
+        EditText downloadInput = new EditText(this);
+        downloadInput.setHint(DEFAULT_DOWNLOAD_DIR);
+        downloadInput.setSingleLine(true);
+        downloadInput.setTextColor(TEXT);
+        downloadInput.setHintTextColor(MUTED);
+        downloadInput.setTextSize(14);
+        downloadInput.setPadding(dp(14), 0, dp(14), 0);
+        downloadInput.setBackgroundColor(PANEL);
+        downloadInput.setText(prefs.getString(KEY_DOWNLOAD_DIR, DEFAULT_DOWNLOAD_DIR));
+        panel.addView(downloadInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50)));
 
         TextView error = new TextView(this);
         error.setTextColor(Color.rgb(255, 138, 152));
@@ -146,6 +166,8 @@ public class MainActivity extends Activity {
             }
             error.setText("");
             prefs.edit().putString(KEY_SERVER, normalized).apply();
+            prefs.edit().putString(KEY_DOWNLOAD_DIR,
+                    normalizeDownloadDir(downloadInput.getText().toString())).apply();
             showWebView(normalized);
         });
 
@@ -183,6 +205,14 @@ public class MainActivity extends Activity {
         Uri parsed = Uri.parse(value);
         if (parsed.getHost() == null) return null;
         return parsed.toString();
+    }
+
+    private String normalizeDownloadDir(String rawDir) {
+        String value = rawDir == null ? "" : rawDir.trim();
+        value = value.replace("\\", "_").replace("/", "_");
+        value = value.replaceAll("[\\p{Cntrl}]", "").replaceAll("^[. ]+|[. ]+$", "");
+        if (value.isEmpty()) value = DEFAULT_DOWNLOAD_DIR;
+        return value.substring(0, Math.min(48, value.length()));
     }
 
     private void showWebView(String serverUrl) {
@@ -267,8 +297,10 @@ public class MainActivity extends Activity {
                 request.setDescription("MusicDL 正在下载");
                 request.setNotificationVisibility(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                String downloadDir = normalizeDownloadDir(
+                        prefs.getString(KEY_DOWNLOAD_DIR, DEFAULT_DOWNLOAD_DIR));
                 request.setDestinationInExternalPublicDir(
-                        Environment.DIRECTORY_DOWNLOADS, "MusicDL/" + filename);
+                        Environment.DIRECTORY_DOWNLOADS, downloadDir + "/" + filename);
                 DownloadManager manager =
                         (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                 manager.enqueue(request);

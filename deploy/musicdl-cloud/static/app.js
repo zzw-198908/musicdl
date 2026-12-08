@@ -11,8 +11,51 @@
     searchId: '',
     groups: {},
     selected: {},
+    favorites: [],
+    taskTitles: {},
     poll: null,
   };
+
+  function readStorage(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; }
+  }
+
+  function favoriteKey(track) {
+    return [track.source || '', track.title || '', track.artist || ''].join('|');
+  }
+
+  function trackFromSong(source, song) {
+    const url = playUrlOf(song);
+    return {
+      source,
+      title: titleOf(song),
+      artist: artistOf(song),
+      album: song.album || '',
+      duration: durationOf(song),
+      lyric: song.lyric || '',
+      playUrl: url,
+    };
+  }
+
+  function saveFavorites() {
+    localStorage.setItem('musicdl.favorites', JSON.stringify(state.favorites));
+    $('#favoriteCount').textContent = state.favorites.length;
+    renderFavorites();
+  }
+
+  function isFavorite(track) {
+    const key = favoriteKey(track);
+    return state.favorites.some((item) => favoriteKey(item) === key);
+  }
+
+  function toggleFavorite(track) {
+    const key = favoriteKey(track);
+    const existing = state.favorites.findIndex((item) => favoriteKey(item) === key);
+    if (existing >= 0) state.favorites.splice(existing, 1);
+    else state.favorites.unshift(track);
+    saveFavorites();
+    toast(existing >= 0 ? '已取消喜欢' : '已加入喜欢');
+  }
 
   async function request(path, options = {}) {
     const response = await fetch(path, {
@@ -149,6 +192,53 @@
     });
   }
 
+  function renderFavorites() {
+    const section = $('#favorites');
+    const list = $('#favoriteList');
+    $('#favoriteCount').textContent = state.favorites.length;
+    section.hidden = state.favorites.length === 0;
+    if (!state.favorites.length) {
+      list.innerHTML = '';
+      return;
+    }
+    list.innerHTML = state.favorites.map((track, index) => `
+      <article class="favorite-card" data-favorite-index="${index}">
+        <span class="cover">${esc(track.title.slice(0, 1))}</span>
+        <div><strong>${esc(track.title)}</strong><span>${esc(track.artist)}</span></div>
+        <button class="mini-action favorited" type="button" data-remove-favorite="${index}" title="取消喜欢">♥</button>
+      </article>`).join('');
+    list.querySelectorAll('.favorite-card').forEach((card) => {
+      card.addEventListener('click', (event) => {
+        if (event.target.closest('[data-remove-favorite]')) return;
+        playTrack(state.favorites[Number(card.dataset.favoriteIndex)]);
+      });
+    });
+    list.querySelectorAll('[data-remove-favorite]').forEach((button) => {
+      button.addEventListener('click', () => {
+        state.favorites.splice(Number(button.dataset.removeFavorite), 1);
+        saveFavorites();
+      });
+    });
+  }
+
+  function showLyrics(track) {
+    const lyric = String(track.lyric || '').trim();
+    if (!lyric) {
+      toast('该歌曲暂时没有歌词');
+      return;
+    }
+    $('#lyricsTitle').textContent = track.title;
+    $('#lyricsArtist').textContent = track.artist;
+    $('#lyricsBody').textContent = lyric.replace(/\r/g, '');
+    $('#lyricsBackdrop').hidden = false;
+    $('#lyricsPanel').hidden = false;
+  }
+
+  function hideLyrics() {
+    $('#lyricsBackdrop').hidden = true;
+    $('#lyricsPanel').hidden = true;
+  }
+
   function selectedCount() {
     return Object.values(state.selected).reduce((n, arr) => n + arr.length, 0);
   }
@@ -185,6 +275,8 @@
       if (!songs.length) return;
       const rows = songs.map((song, index) => {
         const playable = Boolean(playUrlOf(song));
+        const track = trackFromSong(source, song);
+        const loved = isFavorite(track);
         return `<label class="song-row" data-source="${esc(source)}" data-index="${index}">
           <input type="checkbox" tabindex="-1">
           <button class="play-button" type="button" data-play-source="${esc(source)}" data-play-index="${index}" ${playable ? '' : 'disabled'}>${playable ? '▶' : '·'}</button>
@@ -192,6 +284,10 @@
           <span class="song-main"><span class="song-name">${esc(titleOf(song))}</span><span class="artist">${esc(artistOf(song))}</span></span>
           <span class="album-name">${esc(song.album || '—')}</span>
           <span class="duration">${esc(durationOf(song))}</span>
+          <span class="row-actions">
+            <button class="mini-action ${loved ? 'favorited' : ''}" type="button" data-like-source="${esc(source)}" data-like-index="${index}" title="${loved ? '取消喜欢' : '喜欢'}">♥</button>
+            <button class="mini-action" type="button" data-lyrics-source="${esc(source)}" data-lyrics-index="${index}" title="查看歌词">词</button>
+          </span>
         </label>`;
       }).join('');
       sections.push(`<section class="group"><div class="group-head"><strong>${esc(sourceShort(source))}</strong><span>${songs.length} 首</span><button type="button" data-select-all="${esc(source)}">全选</button></div><div class="song-list">${rows}</div></section>`);
@@ -220,6 +316,26 @@
         event.preventDefault();
         event.stopPropagation();
         playSong(button.dataset.playSource, Number(button.dataset.playIndex));
+      };
+    });
+    document.querySelectorAll('[data-like-source]').forEach((button) => {
+      button.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const source = button.dataset.likeSource;
+        const song = (state.groups[source] || [])[Number(button.dataset.likeIndex)];
+        if (!song) return;
+        toggleFavorite(trackFromSong(source, song));
+        button.classList.toggle('favorited');
+      };
+    });
+    document.querySelectorAll('[data-lyrics-source]').forEach((button) => {
+      button.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const source = button.dataset.lyricsSource;
+        const song = (state.groups[source] || [])[Number(button.dataset.lyricsIndex)];
+        if (song) showLyrics(trackFromSong(source, song));
       };
     });
     updateSelection();
@@ -251,11 +367,24 @@
   async function downloadSelected() {
     if (!selectedCount()) return;
     $('#downloadBtn').disabled = true;
+    const names = [];
+    Object.entries(state.selected).forEach(([source, indexes]) => {
+      (state.groups[source] || []).forEach((song, index) => {
+        if (indexes.includes(index)) names.push(titleOf(song));
+      });
+    });
     try {
-      await request('/api/download', {
+      const result = await request('/api/download', {
         method: 'POST',
         body: JSON.stringify({ search_id: state.searchId, selections: state.selected }),
       });
+      if (result.task_id) {
+        const label = names.length > 2
+          ? `${names.slice(0, 2).join(' / ')} 等 ${names.length} 首`
+          : names.join(' / ');
+        state.taskTitles[result.task_id] = label || '未命名歌曲';
+        localStorage.setItem('musicdl.taskTitles', JSON.stringify(state.taskTitles));
+      }
       toast('已加入下载任务');
       await loadTasks();
       $('#downloads').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -268,13 +397,13 @@
   async function loadTasks(silent = false) {
     try {
       const data = await request('/api/tasks');
-      const tasks = data.tasks || [];
+      const tasks = (data.tasks || []).filter((task) => state.taskTitles[task.task_id]);
       $('#taskCount').textContent = tasks.length;
       $('#tasks').innerHTML = tasks.length ? tasks.map((task) => {
         const status = String(task.status || 'unknown').toLowerCase();
         const total = Number(task.total || 0);
         const done = Number(task.succeeded || 0);
-        return `<div class="task-row"><span class="task-title">${esc(task.message || task.name || '下载任务')}</span><span class="status-pill ${esc(status)}">${esc(status)}</span><span class="task-meta">${total ? `${done} / ${total} 首` : esc(task.error || '处理中')}</span></div>`;
+        return `<div class="task-row"><span class="task-title">${esc(state.taskTitles[task.task_id])}</span><span class="status-pill ${esc(status)}">${esc(status)}</span><span class="task-meta">${total ? `${done} / ${total} 首` : esc(task.error || '处理中')}</span></div>`;
       }).join('') : '<p class="muted">暂无任务</p>';
     } catch (error) {
       if (!silent) toast(error.message);
@@ -298,10 +427,15 @@
 
   async function playSong(source, index) {
     const song = (state.groups[source] || [])[index];
-    const url = song && playUrlOf(song);
+    if (!song) return;
+    playTrack(trackFromSong(source, song));
+  }
+
+  async function playTrack(track) {
+    const url = track && track.playUrl;
     if (!url) return toast('该曲目没有可播放地址，请下载后收听');
-    $('#playerTitle').textContent = titleOf(song);
-    $('#playerArtist').textContent = artistOf(song);
+    $('#playerTitle').textContent = track.title;
+    $('#playerArtist').textContent = track.artist;
     $('#playerBar').hidden = false;
     const audio = $('#audio');
     if (audio.src !== url) audio.src = url;
@@ -311,8 +445,11 @@
   async function initializeApp() {
     const cfg = await request('/api/config');
     state.cfg = cfg;
+    state.favorites = readStorage('musicdl.favorites', []);
+    state.taskTitles = readStorage('musicdl.taskTitles', {});
     if (!state.sources.length) state.sources = (cfg.sources || []).slice(0, DEFAULT_SOURCE_COUNT);
     renderSources();
+    renderFavorites();
     await Promise.all([loadTasks(true), loadFiles()]);
     if (state.poll) clearInterval(state.poll);
     state.poll = setInterval(() => loadTasks(true), 4000);
@@ -353,6 +490,11 @@
     $('#audio').removeAttribute('src');
     $('#playerBar').hidden = true;
   });
+  $('#closeLyrics').addEventListener('click', hideLyrics);
+  $('#lyricsBackdrop').addEventListener('click', hideLyrics);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hideLyrics();
+  });
   $('#selectAllSources').addEventListener('click', () => {
     if (!state.cfg) return;
     state.sources = (state.cfg.sources || []).slice();
@@ -363,6 +505,10 @@
   });
   document.querySelectorAll('[data-scroll]').forEach((button) => {
     button.onclick = () => {
+      if (button.dataset.scroll === 'favorites' && !state.favorites.length) {
+        toast('还没有喜欢的歌曲');
+        return;
+      }
       document.querySelectorAll('.nav-link').forEach((item) => item.classList.remove('active'));
       button.classList.add('active');
       $('#' + button.dataset.scroll).scrollIntoView({ behavior: 'smooth', block: 'start' });

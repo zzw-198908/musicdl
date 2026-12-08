@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell, session, dialog } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -8,6 +8,7 @@ const DEFAULT_DOWNLOAD_DIR = path.join(app.getPath('downloads'), 'MusicDL');
 const DEFAULT_SERVER_URL = 'http://139.196.167.38:8765/';
 let mainWindow = null;
 let connectedOrigin = null;
+let downloadDir = DEFAULT_DOWNLOAD_DIR;
 
 function configPath() {
   return path.join(app.getPath('userData'), 'config.json');
@@ -51,9 +52,25 @@ function showConfig() {
 async function connect(rawUrl) {
   const serverUrl = normalizeServerUrl(rawUrl);
   const parsed = new URL(serverUrl);
-  saveConfig({ serverUrl });
+  const config = readConfig();
+  config.serverUrl = serverUrl;
+  saveConfig(config);
   connectedOrigin = parsed.origin;
   await mainWindow.loadURL(serverUrl);
+}
+
+async function chooseDownloadDir() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: '选择 MusicDL 下载目录',
+    defaultPath: downloadDir,
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !result.filePaths.length) return downloadDir;
+  downloadDir = result.filePaths[0];
+  const config = readConfig();
+  config.downloadDir = downloadDir;
+  saveConfig(config);
+  return downloadDir;
 }
 
 function createWindow() {
@@ -96,9 +113,9 @@ function createWindow() {
   });
 
   mainWindow.webContents.session.on('will-download', (_event, item) => {
-    fs.mkdirSync(DEFAULT_DOWNLOAD_DIR, { recursive: true });
+    fs.mkdirSync(downloadDir, { recursive: true });
     const safeName = path.basename(item.getFilename()).replace(/[<>:"/\\|?*]/g, '_');
-    item.setSavePath(path.join(DEFAULT_DOWNLOAD_DIR, safeName));
+    item.setSavePath(path.join(downloadDir, safeName));
     item.on('updated', (_e, state) => {
       if (state === 'progressing' && item.getTotalBytes() > 0) {
         mainWindow?.setProgressBar(item.getReceivedBytes() / item.getTotalBytes());
@@ -114,7 +131,9 @@ function createWindow() {
     });
   });
 
-  const configUrl = readConfig().serverUrl || DEFAULT_SERVER_URL;
+  const config = readConfig();
+  downloadDir = config.downloadDir || DEFAULT_DOWNLOAD_DIR;
+  const configUrl = config.serverUrl || DEFAULT_SERVER_URL;
   connect(configUrl).catch(showConfig);
 }
 
@@ -132,9 +151,13 @@ function buildMenu() {
         {
           label: '打开下载目录',
           click: () => {
-            fs.mkdirSync(DEFAULT_DOWNLOAD_DIR, { recursive: true });
-            shell.openPath(DEFAULT_DOWNLOAD_DIR);
+            fs.mkdirSync(downloadDir, { recursive: true });
+            shell.openPath(downloadDir);
           },
+        },
+        {
+          label: '选择下载目录…',
+          click: chooseDownloadDir,
         },
         { type: 'separator' },
         { role: 'quit', label: '退出' },
@@ -160,9 +183,10 @@ ipcMain.handle('config:connect', async (_event, url) => {
   return { ok: true };
 });
 ipcMain.handle('config:open-downloads', () => {
-  fs.mkdirSync(DEFAULT_DOWNLOAD_DIR, { recursive: true });
-  return shell.openPath(DEFAULT_DOWNLOAD_DIR);
+  fs.mkdirSync(downloadDir, { recursive: true });
+  return shell.openPath(downloadDir);
 });
+ipcMain.handle('downloads:choose', chooseDownloadDir);
 
 app.whenReady().then(() => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
