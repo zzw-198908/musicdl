@@ -237,6 +237,10 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadsImagesAutomatically(true);
+        settings.setUseWideViewPort(false);
+        settings.setLoadWithOverviewMode(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         settings.setUserAgentString(settings.getUserAgentString() + " MusicDLAndroid/1.0");
 
@@ -358,6 +362,10 @@ public class MainActivity extends Activity {
             String script =
                     "(function(){" +
                     "document.querySelectorAll('link[rel=stylesheet],script[src]').forEach(function(n){n.remove();});" +
+                    "document.documentElement.classList.add('mobile-client');" +
+                    "var v=document.querySelector('meta[name=viewport]');" +
+                    "if(!v){v=document.createElement('meta');v.name='viewport';document.head.appendChild(v);}" +
+                    "v.content='width=device-width,initial-scale=1,viewport-fit=cover';" +
                     "document.body.innerHTML=" + JSONObject.quote(body) + ";" +
                     "var old=document.getElementById('musicdl-bundled-style');if(old){old.remove();}" +
                     "var s=document.createElement('style');s.id='musicdl-bundled-style';s.textContent=" +

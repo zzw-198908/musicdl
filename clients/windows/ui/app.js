@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (sel) => document.querySelector(sel);
-  const DEFAULT_SOURCE_COUNT = 2;
+  const DEFAULT_SOURCE_COUNT = 1;
   const state = {
     user: null,
     mode: 'login',
@@ -353,12 +353,22 @@
     button.disabled = true;
     button.textContent = '搜索中';
     $('#results').innerHTML = '<div class="empty-state"><span class="searching">◌</span><h3>正在搜索</h3><p>不同音乐源的响应速度会有所不同。</p></div>';
+    const cacheKey = `musicdl.search.${state.user ? state.user.id : 'guest'}.${keyword}.${state.sources.slice().sort().join(',')}`;
     try {
+      const cached = readStorage(cacheKey, null);
+      if (cached && Date.now() - cached.created < 10 * 60 * 1000) {
+        renderResults(cached.data);
+        toast('已使用 10 分钟内的搜索缓存');
+        return;
+      }
       const data = await request('/api/search', {
         method: 'POST',
         body: JSON.stringify({ keyword, sources: state.sources }),
       });
       renderResults(data);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ created: Date.now(), data }));
+      } catch (_) {}
     } catch (error) {
       $('#results').innerHTML = `<div class="empty-state"><span>!</span><h3>搜索失败</h3><p>${esc(error.message)}</p></div>`;
       toast(error.message);
