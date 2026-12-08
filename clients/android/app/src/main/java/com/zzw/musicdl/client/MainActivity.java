@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView webView;
     private ProgressBar progress;
+    private LinearLayout bottomNav;
     private SharedPreferences prefs;
     private boolean bundledUiInjected;
 
@@ -256,6 +257,20 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         root.addView(webView, webLp);
 
+        bottomNav = new LinearLayout(this);
+        bottomNav.setOrientation(LinearLayout.HORIZONTAL);
+        bottomNav.setGravity(Gravity.CENTER_VERTICAL);
+        bottomNav.setBackgroundColor(Color.rgb(12, 12, 16));
+        bottomNav.setElevation(dp(12));
+        bottomNav.setVisibility(View.GONE);
+        addBottomButton(bottomNav, "⌂", "发现", "discover");
+        addBottomButton(bottomNav, "♥", "喜欢", "favorites");
+        addBottomButton(bottomNav, "↓", "任务", "downloads");
+        addBottomButton(bottomNav, "⚙", "设置", "__settings");
+        FrameLayout.LayoutParams bottomLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(62), Gravity.BOTTOM);
+        root.addView(bottomNav, bottomLp);
+
         FrameLayout.LayoutParams progressLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(3), Gravity.TOP);
         root.addView(progress, progressLp);
@@ -338,6 +353,17 @@ public class MainActivity extends Activity {
             public void openDownloadSettings() {
                 runOnUiThread(() -> showSetup(serverUrl.split("\\?", 2)[0]));
             }
+
+            @JavascriptInterface
+            public void setBottomNavVisible(boolean visible) {
+                runOnUiThread(() -> {
+                    bottomNav.setVisibility(visible ? View.VISIBLE : View.GONE);
+                    FrameLayout.LayoutParams params =
+                            (FrameLayout.LayoutParams) webView.getLayoutParams();
+                    params.bottomMargin = visible ? dp(62) : 0;
+                    webView.setLayoutParams(params);
+                });
+            }
         }, "MusicDLNative");
 
         webView.setOnLongClickListener((v) -> {
@@ -347,6 +373,29 @@ public class MainActivity extends Activity {
         });
 
         webView.loadUrl(serverUrl);
+    }
+
+    private void addBottomButton(LinearLayout parent, String icon, String label, String section) {
+        TextView button = new TextView(this);
+        button.setText(icon + "\n" + label);
+        button.setGravity(Gravity.CENTER);
+        button.setTextColor(section.equals("discover") ? TEXT : MUTED);
+        button.setTextSize(10);
+        button.setLineSpacing(0, .9f);
+        button.setBackgroundColor(Color.TRANSPARENT);
+        button.setOnClickListener((v) -> {
+            if ("__settings".equals(section)) {
+                showSetup(prefs.getString(KEY_SERVER, DEFAULT_SERVER_URL).split("\\?", 2)[0]);
+                return;
+            }
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "var e=document.getElementById(" + JSONObject.quote(section) + ");" +
+                        "if(e)e.scrollIntoView({behavior:'smooth',block:'start'});",
+                        null);
+            }
+        });
+        parent.addView(button, new LinearLayout.LayoutParams(0, dp(62), 1f));
     }
 
     private void injectBundledUi(WebView view) {

@@ -367,6 +367,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pink); outl
 .status-pill.failed, .status-pill.error { color: var(--danger); }
 .status-pill.running, .status-pill.downloading, .status-pill.queued { color: var(--amber); }
 .task-meta { color: var(--dim); font-size: 9px; }
+.task-tracks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.task-track {
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255,255,255,.025);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.task-track:hover { color: var(--text); border-color: var(--line-strong); }
+.task-track:disabled { opacity: .45; cursor: default; }
 .file-row { min-height: 43px; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
 .file-row:last-child { border-bottom: 0; }
 .file-row:hover { color: var(--pink); }
@@ -424,6 +440,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--pink); outl
 .lyrics-head h2 { margin: 7px 0 4px; font-size: 21px; }
 .lyrics-head span { color: var(--muted); font-size: 11px; }
 .lyrics-body { flex: 1; overflow-y: auto; padding: 26px 4px 50px; color: #d9d3dc; font-size: 15px; line-height: 2; white-space: pre-wrap; }
+.lyric-line {
+  margin: 0;
+  padding: 7px 8px;
+  border-radius: 9px;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.75;
+  cursor: pointer;
+  transition: color .2s, background .2s, transform .2s;
+}
+.lyric-line:hover { color: var(--muted); background: rgba(255,255,255,.025); }
+.lyric-line.active {
+  color: var(--text);
+  background: linear-gradient(90deg, rgba(255,108,168,.12), transparent);
+  transform: translateX(5px);
+}
 .toast {
   position: fixed;
   left: 50%;

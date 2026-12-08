@@ -1,6 +1,6 @@
 {
   "name": "musicdl-desktop",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "MusicDL Windows desktop client",
   "main": "main.js",
   "author": "zzw-198908",

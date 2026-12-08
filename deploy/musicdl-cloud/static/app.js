@@ -13,6 +13,10 @@
     selected: {},
     favorites: [],
     taskTitles: {},
+    taskTracks: {},
+    currentTrack: null,
+    lyricLines: [],
+    lyricsTrackKey: '',
     poll: null,
   };
 
@@ -124,6 +128,9 @@
     $('#authView').hidden = false;
     $('#appView').hidden = true;
     document.body.classList.remove('logged-in');
+    if (window.MusicDLNative && window.MusicDLNative.setBottomNavVisible) {
+      window.MusicDLNative.setBottomNavVisible(false);
+    }
   }
 
   function showApp(user) {
@@ -134,6 +141,9 @@
     $('#userName').textContent = user.username;
     $('#userAvatar').textContent = user.username.slice(0, 1).toUpperCase();
     $('#welcomeTitle').textContent = `${user.username}，今晚想听点什么？`;
+    if (window.MusicDLNative && window.MusicDLNative.setBottomNavVisible) {
+      window.MusicDLNative.setBottomNavVisible(true);
+    }
   }
 
   function setAuthMode(mode) {
@@ -233,14 +243,78 @@
     }
     $('#lyricsTitle').textContent = track.title;
     $('#lyricsArtist').textContent = track.artist;
-    $('#lyricsBody').textContent = lyric.replace(/\r/g, '');
+    state.lyricsTrackKey = favoriteKey(track);
+    const body = $('#lyricsBody');
+    body.innerHTML = '';
+    state.lyricLines = [];
+    const timed = [];
+    const pattern = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+    lyric.replace(/\r/g, '').split('\n').forEach((line) => {
+      const stamps = [...line.matchAll(pattern)];
+      const text = line.replace(/\[[^\]]+\]/g, '').trim();
+      if (!text) return;
+      if (stamps.length) {
+        stamps.forEach((match) => {
+          const fraction = match[3] ? Number(`0.${match[3].padEnd(3, '0').slice(0, 3)}`) : 0;
+          timed.push({ time: Number(match[1]) * 60 + Number(match[2]) + fraction, text });
+        });
+      } else timed.push({ time: null, text });
+    });
+    timed.sort((a, b) => (a.time == null ? Number.MAX_SAFE_INTEGER : a.time) -
+                         (b.time == null ? Number.MAX_SAFE_INTEGER : b.time));
+    const hasTimes = timed.some((line) => line.time != null);
+    if (!hasTimes && timed.length) {
+      const duration = Number.isFinite($('#audio').duration) && $('#audio').duration > 0
+        ? $('#audio').duration : timed.length * 4;
+      timed.forEach((line, index) => {
+        line.time = timed.length === 1 ? 0 : duration * index / (timed.length - 1);
+      });
+    }
+    if (!timed.length) {
+      body.textContent = lyric.replace(/\r/g, '');
+      return;
+    }
+    state.lyricLines = timed;
+    timed.forEach((line) => {
+      const item = document.createElement('p');
+      item.className = 'lyric-line';
+      item.dataset.time = String(line.time);
+      item.textContent = line.text;
+      item.addEventListener('click', () => {
+        const audio = $('#audio');
+        if (Number.isFinite(Number(line.time))) audio.currentTime = Number(line.time);
+      });
+      body.appendChild(item);
+    });
     $('#lyricsBackdrop').hidden = false;
     $('#lyricsPanel').hidden = false;
+    syncLyrics();
   }
 
   function hideLyrics() {
     $('#lyricsBackdrop').hidden = true;
     $('#lyricsPanel').hidden = true;
+    state.lyricsTrackKey = '';
+  }
+
+  function syncLyrics() {
+    if ($('#lyricsPanel').hidden || !state.lyricLines.length || !state.currentTrack) return;
+    if (favoriteKey(state.currentTrack) !== state.lyricsTrackKey) return;
+    const current = Number($('#audio').currentTime || 0);
+    let active = 0;
+    for (let i = 0; i < state.lyricLines.length; i++) {
+      if (Number(state.lyricLines[i].time) <= current) active = i;
+      else break;
+    }
+    document.querySelectorAll('.lyric-line').forEach((line, index) => {
+      line.classList.toggle('active', index === active);
+    });
+    const activeLine = document.querySelectorAll('.lyric-line')[active];
+    if (activeLine) {
+      const body = $('#lyricsBody');
+      const top = activeLine.offsetTop - body.clientHeight * 0.35;
+      body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
   }
 
   function selectedCount() {
@@ -382,9 +456,14 @@
     if (!selectedCount()) return;
     $('#downloadBtn').disabled = true;
     const names = [];
+    const tracksToSave = [];
     Object.entries(state.selected).forEach(([source, indexes]) => {
       (state.groups[source] || []).forEach((song, index) => {
-        if (indexes.includes(index)) names.push(titleOf(song));
+        if (indexes.includes(index)) {
+          const track = trackFromSong(source, song);
+          names.push(track.title);
+          tracksToSave.push(track);
+        }
       });
     });
     try {
@@ -397,7 +476,9 @@
           ? `${names.slice(0, 2).join(' / ')} 等 ${names.length} 首`
           : names.join(' / ');
         state.taskTitles[result.task_id] = label || '未命名歌曲';
+        state.taskTracks[result.task_id] = tracksToSave;
         localStorage.setItem(profileKey('taskTitles'), JSON.stringify(state.taskTitles));
+        localStorage.setItem(profileKey('taskTracks'), JSON.stringify(state.taskTracks));
       }
       toast('已加入下载任务');
       await loadTasks();
@@ -417,25 +498,21 @@
         const status = String(task.status || 'unknown').toLowerCase();
         const total = Number(task.total || 0);
         const done = Number(task.succeeded || 0);
-        return `<div class="task-row"><span class="task-title">${esc(state.taskTitles[task.task_id])}</span><span class="status-pill ${esc(status)}">${esc(status)}</span><span class="task-meta">${total ? `${done} / ${total} 首` : esc(task.error || '处理中')}</span></div>`;
+        const tracks = state.taskTracks[task.task_id] || [];
+        const songButtons = tracks.map((track, index) => `
+          <button class="task-track" type="button" data-task-id="${esc(task.task_id)}" data-track-index="${index}" ${track.playUrl ? '' : 'disabled'}>
+            ${track.playUrl ? '▶' : '·'} ${esc(track.title)}
+          </button>`).join('');
+        return `<div class="task-row"><span class="task-title">${esc(state.taskTitles[task.task_id])}</span><span class="status-pill ${esc(status)}">${esc(status)}</span><span class="task-meta">${total ? `${done} / ${total} 首` : esc(task.error || '处理中')}</span><div class="task-tracks">${songButtons}</div></div>`;
       }).join('') : '<p class="muted">暂无任务</p>';
+      document.querySelectorAll('.task-track').forEach((button) => {
+        button.onclick = () => {
+          const tracks = state.taskTracks[button.dataset.taskId] || [];
+          playTrack(tracks[Number(button.dataset.trackIndex)]);
+        };
+      });
     } catch (error) {
       if (!silent) toast(error.message);
-    }
-  }
-
-  async function loadFiles() {
-    try {
-      const data = await request('/api/files');
-      const files = data.files || [];
-      $('#fileCount').textContent = files.length;
-      $('#files').innerHTML = files.length ? files.map((file) => `
-        <a class="file-row" href="/api/files/download?path=${encodeURIComponent(file.path)}">
-          <span class="file-icon">↓</span><span class="file-name">${esc(file.name || file.path)}</span>
-          <span class="file-size">${(Number(file.size || 0) / 1048576).toFixed(1)} MB</span>
-        </a>`).join('') : '<p class="muted">暂无文件</p>';
-    } catch (error) {
-      toast(error.message);
     }
   }
 
@@ -450,10 +527,13 @@
     if (!url) return toast('该曲目没有可播放地址，请下载后收听');
     $('#playerTitle').textContent = track.title;
     $('#playerArtist').textContent = track.artist;
+    state.currentTrack = track;
     $('#playerBar').hidden = false;
     const audio = $('#audio');
     if (audio.src !== url) audio.src = url;
     try { await audio.play(); } catch (_) { toast('浏览器未能开始播放，可尝试下载'); }
+    if (!$('#lyricsPanel').hidden) showLyrics(track);
+    syncLyrics();
   }
 
   async function initializeApp() {
@@ -461,10 +541,11 @@
     state.cfg = cfg;
     state.favorites = readStorage(profileKey('favorites'), []);
     state.taskTitles = readStorage(profileKey('taskTitles'), {});
+    state.taskTracks = readStorage(profileKey('taskTracks'), {});
     if (!state.sources.length) state.sources = (cfg.sources || []).slice(0, DEFAULT_SOURCE_COUNT);
     renderSources();
     renderFavorites();
-    await Promise.all([loadTasks(true), loadFiles()]);
+    await loadTasks(true);
     if (state.poll) clearInterval(state.poll);
     state.poll = setInterval(() => loadTasks(true), 4000);
   }
@@ -492,7 +573,6 @@
     updateSelection();
   });
   $('#refreshTasks').addEventListener('click', () => loadTasks());
-  $('#refreshFiles').addEventListener('click', loadFiles);
   $('#logoutBtn').addEventListener('click', async () => {
     await request('/api/auth/logout', { method: 'POST' }).catch(() => {});
     if (state.poll) clearInterval(state.poll);
@@ -506,6 +586,7 @@
   });
   $('#closeLyrics').addEventListener('click', hideLyrics);
   $('#lyricsBackdrop').addEventListener('click', hideLyrics);
+  $('#audio').addEventListener('timeupdate', syncLyrics);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') hideLyrics();
   });

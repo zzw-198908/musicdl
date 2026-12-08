@@ -27,7 +27,7 @@ HttpOnly Cookie 中，有效期 7 天。原 API Token 仅作为服务器内部�
 - 双端本地喜欢列表、歌词查看、在线播放和按歌曲名展示的本地下载任务
 - APK 底部固定导航；Windows 可选择任意下载目录；Android 可自定义下载子目录
 
-### 1.2.2 双端功能
+### 1.2.3 双端功能
 
 - 喜欢列表保存在各自设备的本地存储中，PC 和手机互不同步；
 - 搜索结果可直接在线播放，并显示可滚动歌词面板；
@@ -112,15 +112,15 @@ npm run dist
 
 输出位于 `clients/windows/dist`：
 
-- `MusicDL-1.2.2-x64-Setup.exe`：NSIS 安装包；
-- `MusicDL-1.2.2-x64-Portable.exe`：便携版。
+- `MusicDL-1.2.3-x64-Setup.exe`：NSIS 安装包；
+- `MusicDL-1.2.3-x64-Portable.exe`：便携版。
 
 未配置代码签名证书时，Windows SmartScreen 可能提示“未知发布者”。
 
 本次已生成：
 
-- `outputs/MusicDL-1.2.2-x64-Setup.exe`
-- `outputs/MusicDL-1.2.2-x64-Portable.exe`
+- `outputs/MusicDL-1.2.3-x64-Setup.exe`
+- `outputs/MusicDL-1.2.3-x64-Portable.exe`
 
 ## Android 客户端
 
@@ -147,15 +147,15 @@ APK 位于：
 clients/android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-当前 `outputs/MusicDL-Android-1.2.2.apk` 已通过 APK 签名校验，底部导航固定到
+当前 `outputs/MusicDL-Android-1.2.3.apk` 已通过 APK 签名校验，底部导航固定到
 系统安全区域上方，
 签名，可直接侧载。上架应用商店前应配置正式 release 签名。
 
 ## 构建产物校验
 
-- Android：`B3E868FC85066235DE833F362A4D7697C4018223A289ABA0F604185D41F534A1`
-- Windows 安装版：`50BC693F281641DD984E78EA81F4239DA4E19E17A330CAA5FFF12812AC46137C`
-- Windows 便携版：`FAB1DC1C38F02A19F0F736195A5C0812C837929D65A37F430013A8B6BCDEDD7A`
+- Android：`89909F7AFE9683DB79D7C2A7EEF98DEC7FE94C5B838304E6701A0B734C5028E5`
+- Windows 安装版：`A7D039DF3B329C0EA4438B0F3D52C12DA3B0E383EE053C0C07973A2DBB33BE7A`
+- Windows 便携版：`8FEABA9BF7C8A38C9A619374935CD6D41DA093E80B8DBB96886EF86CE7FBF590`
 
 ## GitHub 自动构建
 

@@ -85,9 +85,6 @@
         <button class="nav-link" type="button" data-scroll="downloads">
           <span>↓</span>下载任务<em id="taskCount">0</em>
         </button>
-        <button class="nav-link" type="button" data-scroll="library">
-          <span>♫</span>音乐文件<em id="fileCount">0</em>
-        </button>
       </nav>
 
       <div class="sidebar-section">
@@ -153,23 +150,13 @@
         <div id="favoriteList" class="favorite-grid"></div>
       </section>
 
-      <div class="lower-grid">
-        <section id="downloads" class="content-section">
-          <div class="section-head compact">
-            <div><p class="eyebrow">TASKS</p><h2>下载任务</h2></div>
-            <button id="refreshTasks" class="icon-button" type="button">↻</button>
-          </div>
-          <div id="tasks" class="task-list"><p class="muted">暂无任务</p></div>
-        </section>
-
-        <section id="library" class="content-section">
-          <div class="section-head compact">
-            <div><p class="eyebrow">LIBRARY</p><h2>音乐文件</h2></div>
-            <button id="refreshFiles" class="icon-button" type="button">↻</button>
-          </div>
-          <div id="files" class="file-list"><p class="muted">暂无文件</p></div>
-        </section>
-      </div>
+      <section id="downloads" class="content-section">
+        <div class="section-head compact">
+          <div><p class="eyebrow">TASKS</p><h2>下载任务</h2></div>
+          <button id="refreshTasks" class="icon-button" type="button">↻</button>
+        </div>
+        <div id="tasks" class="task-list"><p class="muted">暂无任务</p></div>
+      </section>
     </main>
 
     <aside id="playerBar" class="player" hidden>
